@@ -232,13 +232,9 @@ end
 function Library:OnHighlight(HighlightInstance, Instance, Properties, PropertiesDefault)
     HighlightInstance.MouseEnter:Connect(function()
         pcall(function()
-            local sc = HighlightInstance:FindFirstChild('HaloHoverScale');
-            if not sc then
-                sc = Instance.new('UIScale');
-                sc.Name = 'HaloHoverScale';
-                sc.Parent = HighlightInstance;
-            end;
-            game:GetService('TweenService'):Create(sc, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.09 }):Play();
+            local orig = HighlightInstance:GetAttribute('HaloOrigTransparency');
+            if orig == nil then orig = HighlightInstance.BackgroundTransparency; HighlightInstance:SetAttribute('HaloOrigTransparency', orig); end;
+            game:GetService('TweenService'):Create(HighlightInstance, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.4 }):Play();
         end);
         local Reg = Library.RegistryMap[Instance];
 
@@ -253,9 +249,9 @@ function Library:OnHighlight(HighlightInstance, Instance, Properties, Properties
 
     HighlightInstance.MouseLeave:Connect(function()
         pcall(function()
-            local sc = HighlightInstance:FindFirstChild('HaloHoverScale');
-            if sc then
-                game:GetService('TweenService'):Create(sc, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play();
+            local orig = HighlightInstance:GetAttribute('HaloOrigTransparency');
+            if orig ~= nil then
+                game:GetService('TweenService'):Create(HighlightInstance, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = orig }):Play();
             end;
         end);
         local Reg = Library.RegistryMap[Instance];
@@ -855,10 +851,8 @@ do
             PickerFrameOuter.Visible = true;
             Library.OpenedFrames[PickerFrameOuter] = true;
             pcall(function()
-                local sc = PickerFrameOuter:FindFirstChild('HaloPickerScale');
-                if not sc then sc = Instance.new('UIScale'); sc.Name = 'HaloPickerScale'; sc.Parent = PickerFrameOuter; end;
-                sc.Scale = 0.75;
-                game:GetService('TweenService'):Create(sc, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play();
+                PickerFrameOuter.BackgroundTransparency = 0.6;
+                game:GetService('TweenService'):Create(PickerFrameOuter, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play();
             end);
         end;
 
@@ -1872,20 +1866,23 @@ do
         end
 
         function Toggle:Display()
-            if Toggle._haloAnimReady then
-                pcall(function()
-                    local ts = game:GetService('TweenService');
-                    local sc = ToggleOuter:FindFirstChild('HaloToggleScale');
-                    if not sc then
-                        sc = Instance.new('UIScale');
-                        sc.Name = 'HaloToggleScale';
-                        sc.Parent = ToggleOuter;
-                    end;
-                    sc.Scale = 0.60;
-                    ts:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play();
-                end);
-            end;
-            Toggle._haloAnimReady = true;
+            pcall(function()
+                local fill = ToggleInner:FindFirstChild('HaloFill');
+                if not fill then
+                    fill = Instance.new('Frame');
+                    fill.Name = 'HaloFill';
+                    fill.BackgroundColor3 = Library.AccentColor;
+                    fill.BorderSizePixel = 0;
+                    fill.ZIndex = 7;
+                    fill.Size = UDim2.new(0, 0, 0, 11);
+                    fill.Position = UDim2.fromOffset(1, 1);
+                    fill.Parent = ToggleInner;
+                end;
+                game:GetService('TweenService'):Create(fill,
+                    TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    { Size = Toggle.Value and UDim2.new(0, 11, 0, 11) or UDim2.new(0, 0, 0, 11) }
+                ):Play();
+            end);
             ToggleInner.BackgroundColor3 = Toggle.Value and Library.AccentColor or Library.MainColor;
             ToggleInner.BorderColor3 = Toggle.Value and Library.AccentColorDark or Library.OutlineColor;
 
@@ -2067,7 +2064,7 @@ do
             local X = math.ceil(Library:MapValue(Slider.Value, Slider.Min, Slider.Max, 0, Slider.MaxSize));
             if Slider._haloAnimReady then
                 pcall(function()
-                    game:GetService('TweenService'):Create(Fill, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.new(0, X, 1, 0) }):Play();
+                    game:GetService('TweenService'):Create(Fill, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.new(0, X, 1, 0) }):Play();
                 end);
             else
                 Fill.Size = UDim2.new(0, X, 1, 0);
@@ -2473,10 +2470,8 @@ do
             pcall(function()
                 local ts = game:GetService('TweenService');
                 ts:Create(DropdownArrow, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Rotation = 180 }):Play();
-                local sc = ListOuter:FindFirstChild('HaloListScale');
-                if not sc then sc = Instance.new('UIScale'); sc.Name = 'HaloListScale'; sc.Parent = ListOuter; end;
-                sc.Scale = 0.75;
-                ts:Create(sc, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play();
+                ListOuter.BackgroundTransparency = 0.6;
+                ts:Create(ListOuter, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play();
             end);
         end;
 
@@ -3158,15 +3153,29 @@ function Library:CreateWindow(...)
             TabFrame.Visible = true;
             pcall(function()
                 local ts = game:GetService('TweenService');
-                local sc = TabFrame:FindFirstChild('HaloTabScale');
-                if not sc then
-                    sc = Instance.new('UIScale');
-                    sc.Name = 'HaloTabScale';
-                    sc.Scale = 0.85;
-                    sc.Parent = TabFrame;
+                local fade = TabFrame:FindFirstChild('HaloTabFade');
+                if not fade then
+                    fade = Instance.new('Frame');
+                    fade.Name = 'HaloTabFade';
+                    fade.BackgroundColor3 = Library.BackgroundColor;
+                    fade.BorderSizePixel = 0;
+                    fade.Size = UDim2.fromScale(1, 1);
+                    fade.ZIndex = 999;
+                    fade.Active = false;
+                    fade.Selectable = false;
+                    fade.Parent = TabFrame;
                 end;
-                sc.Scale = 0.85;
-                ts:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play();
+                fade.BackgroundTransparency = 0;
+                ts:Create(fade, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play();
+                for i, tab in ipairs(Window.Tabs) do
+                    local btn = tab.Button;
+                    if btn then
+                        pcall(function()
+                            btn.BackgroundTransparency = 0.85;
+                            ts:Create(btn, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, math.min(i * 0.03, 0.35)), { BackgroundTransparency = 0 }):Play();
+                        end);
+                    end;
+                end;
             end);
         end;
 
@@ -3258,7 +3267,7 @@ function Library:CreateWindow(...)
                     end;
                 end;
 
-                BoxOuter.Size = UDim2.new(1, 0, 0, 20 + Size + 2 + 2);
+                BoxOuter.Size = UDim2.new(1, 0, 0, math.max(620, 20 + Size + 2 + 2));
             end;
 
             Groupbox.Container = Container;
@@ -3439,7 +3448,7 @@ function Library:CreateWindow(...)
                         end;
                     end;
 
-                    BoxOuter.Size = UDim2.new(1, 0, 0, 20 + Size + 2 + 2);
+                    BoxOuter.Size = UDim2.new(1, 0, 0, math.max(620, 20 + Size + 2 + 2));
                 end;
 
                 Button.InputBegan:Connect(function(Input)
@@ -3507,34 +3516,40 @@ function Library:CreateWindow(...)
         local animated = false;
         pcall(function()
             local ts = game:GetService('TweenService');
-            local sc = Outer:FindFirstChild('HaloWinScale');
-            if not sc then
-                sc = Instance.new('UIScale');
-                sc.Name = 'HaloWinScale';
-                sc.Scale = 0.70;
-                sc.Parent = Outer;
+            local fade = Outer:FindFirstChild('HaloFade');
+            if not fade then
+                fade = Instance.new('Frame');
+                fade.Name = 'HaloFade';
+                fade.BackgroundColor3 = Library.BackgroundColor;
+                fade.BorderSizePixel = 0;
+                fade.Size = UDim2.fromScale(1, 1);
+                fade.ZIndex = 999;
+                fade.Active = false;
+                fade.Selectable = false;
+                fade.Parent = Outer;
             end;
-            local haloOrigPos = Outer.Position;
-            sc.Scale = willOpen and 0.70 or 1;
-            if willOpen then Outer.Position = haloOrigPos + UDim2.fromOffset(0, 26); end;
-            ts:Create(sc, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = willOpen and 1 or 0.70 }):Play();
-            ts:Create(Outer, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = haloOrigPos }):Play();
             if willOpen then
                 Outer.Visible = true;
                 ModalElement.Modal = true;
+                fade.BackgroundTransparency = 0;
+                ts:Create(fade, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play();
+                -- Tab tiles flow in, staggered by layout order.
                 for i, tab in ipairs(Window.Tabs) do
                     local btn = tab.Button;
                     if btn then
-                        local bs = btn:FindFirstChild('HaloBtnScale');
-                        if not bs then bs = Instance.new('UIScale'); bs.Name = 'HaloBtnScale'; bs.Parent = btn; end;
-                        bs.Scale = 0.70;
-                        ts:Create(bs, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, math.min(i * 0.04, 0.4)), { Scale = 1 }):Play();
+                        pcall(function()
+                            btn.BackgroundTransparency = 0.9;
+                            ts:Create(btn, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, math.min(i * 0.035, 0.4)), { BackgroundTransparency = 0 }):Play();
+                        end);
                     end;
                 end;
             else
-                task.delay(0.25, function()
+                fade.BackgroundTransparency = 1;
+                ts:Create(fade, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play();
+                task.delay(0.26, function()
                     Outer.Visible = false;
                     ModalElement.Modal = false;
+                    fade.BackgroundTransparency = 1;
                 end);
             end;
             animated = true;

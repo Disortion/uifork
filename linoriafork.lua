@@ -46,6 +46,64 @@ local Library = {
     ScreenGui = ScreenGui;
 };
 
+-- == Motion system ==
+-- Centralized animation tokens so the entire UI shares one timing language.
+-- Rules:
+--  * One duration scale (Fast -> Slow); never invent per-element durations.
+--  * Ease-out for entrances and state changes, ease-in for exits.
+--  * Exits mirror entrances (same family of motion, slightly faster).
+--  * Direct manipulation (dragging) tracks the pointer 1:1 and is never eased.
+--  * Entrances animate once; repeated interactions never re-run the entrance.
+local TweenService = game:GetService('TweenService');
+
+local Motion = {
+    Durations = {
+        Fast = 0.10;   -- micro feedback: hover, press, small fills
+        Normal = 0.16; -- element state changes
+        Medium = 0.22; -- panels: dropdowns, pickers, notifications
+        Slow = 0.28;   -- window-level motion
+    };
+};
+
+function Motion:Play(Object, Duration, Properties, Style, Direction, DelayTime)
+    local Tween = TweenService:Create(
+        Object,
+        TweenInfo.new(
+            Duration,
+            Style or Enum.EasingStyle.Quad,
+            Direction or Enum.EasingDirection.Out,
+            0,
+            false,
+            DelayTime or 0
+        ),
+        Properties
+    );
+
+    Tween:Play();
+    return Tween;
+end;
+
+-- Micro hover feedback: fast in, slightly softer out.
+function Motion:Hover(Object, Properties)
+    return Motion:Play(Object, Motion.Durations.Fast, Properties, Enum.EasingStyle.Quad, Enum.EasingDirection.Out);
+end;
+
+function Motion:HoverOut(Object, Properties)
+    return Motion:Play(Object, Motion.Durations.Normal, Properties, Enum.EasingStyle.Quad, Enum.EasingDirection.Out);
+end;
+
+-- Entrances / state changes: ease-out (decelerate into place).
+function Motion:Enter(Object, Duration, Properties, Style)
+    return Motion:Play(Object, Duration or Motion.Durations.Medium, Properties, Style, Enum.EasingDirection.Out);
+end;
+
+-- Exits: ease-in (accelerate away), mirroring the entrance.
+function Motion:Exit(Object, Duration, Properties, Style)
+    return Motion:Play(Object, Duration or Motion.Durations.Normal, Properties, Style, Enum.EasingDirection.In);
+end;
+
+Library.Motion = Motion;
+
 local RainbowStep = 0
 local Hue = 0
 
@@ -211,11 +269,27 @@ function Library:AddToolTip(InfoStr, HoverInstance)
     });
 
     local IsHovering = false
+    local HoverToken = 0
+
     HoverInstance.MouseEnter:Connect(function()
         IsHovering = true
+        HoverToken = HoverToken + 1
+        local Token = HoverToken
 
         Tooltip.Position = UDim2.fromOffset(Mouse.X + 15, Mouse.Y + 12)
-        Tooltip.Visible = true
+
+        -- Hover intent: dwell briefly before appearing so quick passes do not flash tooltips.
+        task.delay(0.25, function()
+            if IsHovering and Token == HoverToken then
+                Tooltip.Visible = true
+                Tooltip.BackgroundTransparency = 1
+                Label.TextTransparency = 1
+                Label.TextStrokeTransparency = 1
+
+                Motion:Enter(Tooltip, Motion.Durations.Fast, { BackgroundTransparency = 0 })
+                Motion:Enter(Label, Motion.Durations.Fast, { TextTransparency = 0, TextStrokeTransparency = 0 })
+            end
+        end)
 
         while IsHovering do
             RunService.Heartbeat:Wait()
@@ -225,7 +299,18 @@ function Library:AddToolTip(InfoStr, HoverInstance)
 
     HoverInstance.MouseLeave:Connect(function()
         IsHovering = false
-        Tooltip.Visible = false
+        HoverToken = HoverToken + 1
+
+        if Tooltip.Visible then
+            Motion:Exit(Tooltip, Motion.Durations.Fast, { BackgroundTransparency = 1 })
+            Motion:Exit(Label, Motion.Durations.Fast, { TextTransparency = 1, TextStrokeTransparency = 1 })
+
+            task.delay(Motion.Durations.Fast, function()
+                if not IsHovering then
+                    Tooltip.Visible = false
+                end
+            end)
+        end
     end)
 end
 
@@ -234,15 +319,24 @@ function Library:OnHighlight(HighlightInstance, Instance, Properties, Properties
         pcall(function()
             local orig = HighlightInstance:GetAttribute('HaloOrigTransparency');
             if orig == nil then orig = HighlightInstance.BackgroundTransparency; HighlightInstance:SetAttribute('HaloOrigTransparency', orig); end;
-            game:GetService('TweenService'):Create(HighlightInstance, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.4 }):Play();
+            Motion:Hover(HighlightInstance, { BackgroundTransparency = 0.4 });
         end);
         local Reg = Library.RegistryMap[Instance];
 
         for Property, ColorIdx in next, Properties do
-            Instance[Property] = Library[ColorIdx] or ColorIdx;
+            local Value = Library[ColorIdx] or ColorIdx;
 
             if Reg and Reg.Properties[Property] then
                 Reg.Properties[Property] = ColorIdx;
+            end;
+
+            -- Color changes ease in on hover; non-color properties (ZIndex etc.) swap instantly.
+            if typeof(Value) == 'Color3' then
+                local TweenProperties = {};
+                TweenProperties[Property] = Value;
+                Motion:Hover(Instance, TweenProperties);
+            else
+                Instance[Property] = Value;
             end;
         end;
     end)
@@ -251,16 +345,24 @@ function Library:OnHighlight(HighlightInstance, Instance, Properties, Properties
         pcall(function()
             local orig = HighlightInstance:GetAttribute('HaloOrigTransparency');
             if orig ~= nil then
-                game:GetService('TweenService'):Create(HighlightInstance, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = orig }):Play();
+                Motion:HoverOut(HighlightInstance, { BackgroundTransparency = orig });
             end;
         end);
         local Reg = Library.RegistryMap[Instance];
 
         for Property, ColorIdx in next, PropertiesDefault do
-            Instance[Property] = Library[ColorIdx] or ColorIdx;
+            local Value = Library[ColorIdx] or ColorIdx;
 
             if Reg and Reg.Properties[Property] then
                 Reg.Properties[Property] = ColorIdx;
+            end;
+
+            if typeof(Value) == 'Color3' then
+                local TweenProperties = {};
+                TweenProperties[Property] = Value;
+                Motion:HoverOut(Instance, TweenProperties);
+            else
+                Instance[Property] = Value;
             end;
         end;
     end)
@@ -708,11 +810,54 @@ do
             });
 
             function ContextMenu:Show()
+                if self.Container.Visible then
+                    return
+                end
+
                 self.Container.Visible = true
+
+                pcall(function()
+                    -- Same entrance family as the picker: scale + fade (ease-out).
+                    local Scale = self.Container:FindFirstChild('HaloScale')
+
+                    if not Scale then
+                        Scale = Instance.new('UIScale')
+                        Scale.Name = 'HaloScale'
+                        Scale.Parent = self.Container
+                    end
+
+                    Scale.Scale = 0.96
+                    self.Container.BackgroundTransparency = 1
+
+                    Motion:Enter(Scale, Motion.Durations.Fast, { Scale = 1 })
+                    Motion:Enter(self.Container, Motion.Durations.Fast, { BackgroundTransparency = 0 })
+                end)
             end
 
             function ContextMenu:Hide()
-                self.Container.Visible = false
+                if not self.Container.Visible then
+                    return
+                end
+
+                pcall(function()
+                    -- Exit mirrors the entrance (ease-in), then releases.
+                    local Scale = self.Container:FindFirstChild('HaloScale')
+
+                    Motion:Exit(self.Container, Motion.Durations.Fast, { BackgroundTransparency = 1 })
+
+                    if Scale then
+                        Motion:Exit(Scale, Motion.Durations.Fast, { Scale = 0.96 })
+                    end
+
+                    task.delay(Motion.Durations.Fast, function()
+                        self.Container.Visible = false
+                        self.Container.BackgroundTransparency = 0
+
+                        if Scale then
+                            Scale.Scale = 1
+                        end
+                    end)
+                end)
             end
 
             function ContextMenu:AddOption(Str, Callback)
@@ -850,15 +995,53 @@ do
 
             PickerFrameOuter.Visible = true;
             Library.OpenedFrames[PickerFrameOuter] = true;
+
             pcall(function()
+                -- Scale + fade entrance (ease-out).
+                local Scale = PickerFrameOuter:FindFirstChild('HaloScale');
+
+                if not Scale then
+                    Scale = Instance.new('UIScale');
+                    Scale.Name = 'HaloScale';
+                    Scale.Parent = PickerFrameOuter;
+                end;
+
+                Scale.Scale = 0.96;
                 PickerFrameOuter.BackgroundTransparency = 0.6;
-                game:GetService('TweenService'):Create(PickerFrameOuter, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play();
+
+                Motion:Enter(Scale, Motion.Durations.Medium, { Scale = 1 })
+                Motion:Enter(PickerFrameOuter, Motion.Durations.Medium, { BackgroundTransparency = 0 })
             end);
         end;
 
         function ColorPicker:Hide()
-            PickerFrameOuter.Visible = false;
             Library.OpenedFrames[PickerFrameOuter] = nil;
+
+            if not PickerFrameOuter.Visible then
+                return;
+            end;
+
+            pcall(function()
+                -- Exit mirrors the entrance (ease-in), then releases the frame.
+                local Scale = PickerFrameOuter:FindFirstChild('HaloScale');
+
+                Motion:Exit(PickerFrameOuter, Motion.Durations.Medium, { BackgroundTransparency = 0.6 })
+
+                if Scale then
+                    Motion:Exit(Scale, Motion.Durations.Medium, { Scale = 0.96 })
+                end;
+
+                task.delay(Motion.Durations.Medium, function()
+                    if not Library.OpenedFrames[PickerFrameOuter] then
+                        PickerFrameOuter.Visible = false;
+                        PickerFrameOuter.BackgroundTransparency = 0;
+
+                        if Scale then
+                            Scale.Scale = 1;
+                        end;
+                    end;
+                end);
+            end);
         end;
 
         function ColorPicker:SetValue(HSV, Transparency)
@@ -1484,9 +1667,33 @@ do
                 return true
             end
 
+            -- Press feedback: the button dips slightly while clicked (scale, not color,
+            -- so the label stays readable) and springs back on release.
+            local function PressFeedback(Outer)
+                pcall(function()
+                    local Scale = Outer:FindFirstChild('HaloScale');
+
+                    if not Scale then
+                        Scale = Instance.new('UIScale');
+                        Scale.Name = 'HaloScale';
+                        Scale.Parent = Outer;
+                    end;
+
+                    Motion:Hover(Scale, { Scale = 0.97 });
+
+                    task.delay(0.08, function()
+                        if Scale.Scale < 1 then
+                            Motion:Play(Scale, Motion.Durations.Fast, { Scale = 1 });
+                        end;
+                    end);
+                end);
+            end;
+
             Button.Outer.InputBegan:Connect(function(Input)
                 if not ValidateClick(Input) then return end
                 if Button.Locked then return end
+
+                PressFeedback(Button.Outer)
 
                 if Button.DoubleClick then
                     Library:RemoveFromRegistry(Button.Label)
@@ -1878,13 +2085,26 @@ do
                     fill.Position = UDim2.fromOffset(1, 1);
                     fill.Parent = ToggleInner;
                 end;
-                game:GetService('TweenService'):Create(fill,
-                    TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    { Size = Toggle.Value and UDim2.new(0, 11, 0, 11) or UDim2.new(0, 0, 0, 11) }
-                ):Play();
+
+                -- Related properties of one control animate together, with identical timing.
+                local TargetFill = Toggle.Value and UDim2.new(0, 11, 0, 11) or UDim2.new(0, 0, 0, 11);
+                local TargetBackground = Toggle.Value and Library.AccentColor or Library.MainColor;
+                local TargetBorder = Toggle.Value and Library.AccentColorDark or Library.OutlineColor;
+
+                if Toggle._haloShown then
+                    Motion:Enter(fill, Motion.Durations.Normal, { Size = TargetFill })
+                    Motion:Enter(ToggleInner, Motion.Durations.Normal, {
+                        BackgroundColor3 = TargetBackground;
+                        BorderColor3 = TargetBorder;
+                    })
+                else
+                    -- First paint sets the state directly: never animate an initial state.
+                    Toggle._haloShown = true;
+                    fill.Size = TargetFill;
+                    ToggleInner.BackgroundColor3 = TargetBackground;
+                    ToggleInner.BorderColor3 = TargetBorder;
+                end;
             end);
-            ToggleInner.BackgroundColor3 = Toggle.Value and Library.AccentColor or Library.MainColor;
-            ToggleInner.BorderColor3 = Toggle.Value and Library.AccentColorDark or Library.OutlineColor;
 
             Library.RegistryMap[ToggleInner].Properties.BackgroundColor3 = Toggle.Value and 'AccentColor' or 'MainColor';
             Library.RegistryMap[ToggleInner].Properties.BorderColor3 = Toggle.Value and 'AccentColorDark' or 'OutlineColor';
@@ -2062,13 +2282,14 @@ do
             end
 
             local X = math.ceil(Library:MapValue(Slider.Value, Slider.Min, Slider.Max, 0, Slider.MaxSize));
-            if Slider._haloAnimReady then
-                pcall(function()
-                    game:GetService('TweenService'):Create(Fill, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.new(0, X, 1, 0) }):Play();
-                end);
-            else
+
+            -- Direct manipulation tracks the pointer 1:1: never ease while dragging.
+            -- Programmatic changes settle into place with a short ease-out.
+            if Slider._haloDragging or (not Slider._haloShown) then
                 Fill.Size = UDim2.new(0, X, 1, 0);
-                Slider._haloAnimReady = true;
+                Slider._haloShown = true;
+            else
+                Motion:Enter(Fill, Motion.Durations.Normal, { Size = UDim2.new(0, X, 1, 0) })
             end;
 
             HideBorderRight.Visible = not (X == Slider.MaxSize or X == 0);
@@ -2114,6 +2335,8 @@ do
                 local gPos = Fill.Size.X.Offset;
                 local Diff = mPos - (Fill.AbsolutePosition.X + gPos);
 
+                Slider._haloDragging = true;
+
                 while InputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) do
                     local nMPos = Mouse.X;
                     local nX = math.clamp(gPos + (nMPos - mPos) + Diff, 0, Slider.MaxSize);
@@ -2131,6 +2354,9 @@ do
 
                     RenderStepped:Wait();
                 end;
+
+                Slider._haloDragging = false;
+                Slider:Display();
 
                 Library:AttemptSave();
             end;
@@ -2267,6 +2493,7 @@ do
             Size = UDim2.new(1, -8, 0, MAX_DROPDOWN_ITEMS * 20 + 2);
             ZIndex = 20;
             Visible = false;
+            ClipsDescendants = true; -- lets the list unfold out of the dropdown box
             Parent = Container.Parent;
         });
 
@@ -2414,6 +2641,11 @@ do
 
                 ButtonLabel.InputBegan:Connect(function(Input)
                     if Input.UserInputType == Enum.UserInputType.MouseButton1 then
+                        -- Ignore clicks that land while the list is animating closed.
+                        if Dropdown._haloClosing then
+                            return;
+                        end;
+
                         local Try = not Selected;
 
                         if Dropdown:GetActiveValues() == 1 and (not Try) and (not Info.AllowNull) then
@@ -2458,28 +2690,55 @@ do
             end;
 
             local Y = math.clamp(Count * 20, 0, MAX_DROPDOWN_ITEMS * 20) + 1;
-            ListOuter.Size = UDim2.new(1, -8, 0, Y);
+            Dropdown._haloListHeight = Y;
+
+            if ListOuter.Visible then
+                -- Live value refresh while open: settle to the new height.
+                Motion:Enter(ListOuter, Motion.Durations.Medium, { Size = UDim2.new(1, -8, 0, Y) })
+            else
+                ListOuter.Size = UDim2.new(1, -8, 0, Y);
+            end;
+
             Scrolling.CanvasSize = UDim2.new(0, 0, 0, (Count * 20) + 1);
 
             -- ListOuter.Size = UDim2.new(1, -8, 0, (#Values * 20) + 2);
         end;
 
         function Dropdown:OpenDropdown()
+            Dropdown._haloClosing = false;
+
             ListOuter.Visible = true;
             Library.OpenedFrames[ListOuter] = true;
+
             pcall(function()
-                local ts = game:GetService('TweenService');
-                ts:Create(DropdownArrow, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Rotation = 180 }):Play();
-                ListOuter.BackgroundTransparency = 0.6;
-                ts:Create(ListOuter, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play();
+                -- Unfold: the list grows downward out of the dropdown box (ease-out).
+                Motion:Enter(DropdownArrow, Motion.Durations.Normal, { Rotation = 180 })
+                ListOuter.Size = UDim2.new(1, -8, 0, 0);
+                Motion:Enter(ListOuter, Motion.Durations.Medium, { Size = UDim2.new(1, -8, 0, Dropdown._haloListHeight or 0) }, Enum.EasingStyle.Quart)
             end);
         end;
 
         function Dropdown:CloseDropdown()
-            ListOuter.Visible = false;
             Library.OpenedFrames[ListOuter] = nil;
+
+            if (not ListOuter.Visible) or Dropdown._haloClosing then
+                return;
+            end;
+
+            Dropdown._haloClosing = true;
+
             pcall(function()
-                game:GetService('TweenService'):Create(DropdownArrow, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Rotation = 0 }):Play();
+                -- The close mirrors the open: fold back up (ease-in), then release.
+                Motion:Exit(DropdownArrow, Motion.Durations.Normal, { Rotation = 0 })
+                Motion:Exit(ListOuter, Motion.Durations.Normal, { Size = UDim2.new(1, -8, 0, 0) })
+
+                task.delay(Motion.Durations.Normal, function()
+                    if Dropdown._haloClosing then
+                        Dropdown._haloClosing = false;
+                        ListOuter.Visible = false;
+                        ListOuter.Size = UDim2.new(1, -8, 0, Dropdown._haloListHeight or 0);
+                    end;
+                end);
             end);
         end;
 
@@ -2515,9 +2774,9 @@ do
 
         DropdownOuter.InputBegan:Connect(function(Input)
             if Input.UserInputType == Enum.UserInputType.MouseButton1 and not Library:MouseIsOverOpenedFrame() then
-                if ListOuter.Visible then
+                if ListOuter.Visible and (not Dropdown._haloClosing) then
                     Dropdown:CloseDropdown();
-                else
+                elseif not Dropdown._haloClosing then
                     Dropdown:OpenDropdown();
                 end;
             end;
@@ -2904,16 +3163,23 @@ function Library:Notify(Text, Time)
         BackgroundColor3 = 'AccentColor';
     }, true);
 
-    pcall(NotifyOuter.TweenSize, NotifyOuter, UDim2.new(0, XSize + 8 + 4, 0, YSize), 'Out', 'Quad', 0.4, true);
+    -- Enter: the notification expands out of its edge (ease-out); the clip region grows
+    -- so the whole notification surface appears together instead of popping in.
+    pcall(function()
+        Motion:Enter(NotifyOuter, Motion.Durations.Medium, { Size = UDim2.new(0, XSize + 8 + 4, 0, YSize) }, Enum.EasingStyle.Quart)
+    end);
 
     task.spawn(function()
         wait(Time or 5);
 
-        pcall(NotifyOuter.TweenSize, NotifyOuter, UDim2.new(0, 0, 0, YSize), 'Out', 'Quad', 0.4, true);
+        -- Exit mirrors the entrance: collapse back (ease-in), then release.
+        pcall(function()
+            Motion:Exit(NotifyOuter, Motion.Durations.Normal, { Size = UDim2.new(0, 0, 0, YSize) })
+        end);
 
-        wait(0.4);
-
-        NotifyOuter:Destroy();
+        task.delay(Motion.Durations.Normal, function()
+            NotifyOuter:Destroy();
+        end);
     end);
 end;
 
@@ -3148,11 +3414,13 @@ function Library:CreateWindow(...)
             end;
 
             Blocker.BackgroundTransparency = 0;
-            TabButton.BackgroundColor3 = Library.MainColor;
+            Motion:Enter(TabButton, Motion.Durations.Normal, { BackgroundColor3 = Library.MainColor })
             Library.RegistryMap[TabButton].Properties.BackgroundColor3 = 'MainColor';
             TabFrame.Visible = true;
+
+            -- Switching tabs animates content only. The tab tiles are already on
+            -- screen, so they must not re-run an entrance animation on every click.
             pcall(function()
-                local ts = game:GetService('TweenService');
                 local fade = TabFrame:FindFirstChild('HaloTabFade');
                 if not fade then
                     fade = Instance.new('Frame');
@@ -3166,22 +3434,13 @@ function Library:CreateWindow(...)
                     fade.Parent = TabFrame;
                 end;
                 fade.BackgroundTransparency = 0;
-                ts:Create(fade, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play();
-                for i, tab in ipairs(Window.Tabs) do
-                    local btn = tab.Button;
-                    if btn then
-                        pcall(function()
-                            btn.BackgroundTransparency = 0.85;
-                            ts:Create(btn, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, math.min(i * 0.03, 0.35)), { BackgroundTransparency = 0 }):Play();
-                        end);
-                    end;
-                end;
+                Motion:Enter(fade, Motion.Durations.Medium, { BackgroundTransparency = 1 })
             end);
         end;
 
         function Tab:HideTab()
             Blocker.BackgroundTransparency = 1;
-            TabButton.BackgroundColor3 = Library.BackgroundColor;
+            Motion:Exit(TabButton, Motion.Durations.Normal, { BackgroundColor3 = Library.BackgroundColor })
             Library.RegistryMap[TabButton].Properties.BackgroundColor3 = 'BackgroundColor';
             TabFrame.Visible = false;
         end;
@@ -3409,7 +3668,7 @@ function Library:CreateWindow(...)
                     Container.Visible = true;
                     Block.Visible = true;
 
-                    Button.BackgroundColor3 = Library.BackgroundColor;
+                    Motion:Enter(Button, Motion.Durations.Normal, { BackgroundColor3 = Library.BackgroundColor })
                     Library.RegistryMap[Button].Properties.BackgroundColor3 = 'BackgroundColor';
 
                     Tab:Resize();
@@ -3419,7 +3678,7 @@ function Library:CreateWindow(...)
                     Container.Visible = false;
                     Block.Visible = false;
 
-                    Button.BackgroundColor3 = Library.MainColor;
+                    Motion:Exit(Button, Motion.Durations.Normal, { BackgroundColor3 = Library.MainColor })
                     Library.RegistryMap[Button].Properties.BackgroundColor3 = 'MainColor';
                 end;
 
@@ -3511,11 +3770,16 @@ function Library:CreateWindow(...)
         Parent = ScreenGui;
     });
 
+    local WindowOpen = false;
+
     function Library.Toggle()
-        local willOpen = not Outer.Visible;
+        -- Track the logical state separately from the visual one so rapid toggling
+        -- mid-animation stays correct instead of getting stuck in the close delay.
+        local willOpen = not WindowOpen;
+        WindowOpen = willOpen;
+
         local animated = false;
         pcall(function()
-            local ts = game:GetService('TweenService');
             local fade = Outer:FindFirstChild('HaloFade');
             if not fade then
                 fade = Instance.new('Frame');
@@ -3528,28 +3792,43 @@ function Library:CreateWindow(...)
                 fade.Selectable = false;
                 fade.Parent = Outer;
             end;
+
+            local scale = Outer:FindFirstChild('HaloScale');
+            if not scale then
+                scale = Instance.new('UIScale');
+                scale.Name = 'HaloScale';
+                scale.Parent = Outer;
+            end;
+
             if willOpen then
                 Outer.Visible = true;
                 ModalElement.Modal = true;
-                fade.BackgroundTransparency = 0;
-                ts:Create(fade, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play();
-                -- Tab tiles flow in, staggered by layout order.
-                for i, tab in ipairs(Window.Tabs) do
-                    local btn = tab.Button;
-                    if btn then
-                        pcall(function()
-                            btn.BackgroundTransparency = 0.9;
-                            ts:Create(btn, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, math.min(i * 0.035, 0.4)), { BackgroundTransparency = 0 }):Play();
-                        end);
-                    end;
+
+                -- Entrance: fade + subtle scale settle (ease-out). The overlay starts
+                -- opaque so the first frame is fully covered: no popping content.
+                if scale.Scale >= 1 then
+                    scale.Scale = 0.97;
                 end;
+
+                Motion:Enter(fade, Motion.Durations.Slow, { BackgroundTransparency = 1 })
+                Motion:Enter(scale, Motion.Durations.Slow, { Scale = 1 })
+
+                -- The tab strip settles in from slightly above, layered under the fade.
+                TabArea.Position = UDim2.new(0, 8, 0, 2);
+                Motion:Enter(TabArea, Motion.Durations.Medium, { Position = UDim2.new(0, 8, 0, 8) })
             else
-                fade.BackgroundTransparency = 1;
-                ts:Create(fade, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play();
-                task.delay(0.26, function()
-                    Outer.Visible = false;
-                    ModalElement.Modal = false;
-                    fade.BackgroundTransparency = 1;
+                -- Exit mirrors the entrance (ease-in) and is slightly faster, then releases.
+                Motion:Exit(fade, Motion.Durations.Medium, { BackgroundTransparency = 0 })
+                Motion:Exit(scale, Motion.Durations.Medium, { Scale = 0.98 })
+
+                task.delay(Motion.Durations.Medium, function()
+                    if not WindowOpen then
+                        Outer.Visible = false;
+                        ModalElement.Modal = false;
+                        -- Leave the overlay covering so the next open fades in from it.
+                        fade.BackgroundTransparency = 0;
+                        scale.Scale = 0.97;
+                    end;
                 end);
             end;
             animated = true;

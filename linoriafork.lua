@@ -1,3 +1,4 @@
+print('[Halo] Animated UI fork active')
 local InputService = game:GetService('UserInputService');
 local TextService = game:GetService('TextService');
 local CoreGui = game:GetService('CoreGui');
@@ -237,7 +238,7 @@ function Library:OnHighlight(HighlightInstance, Instance, Properties, Properties
                 sc.Name = 'HaloHoverScale';
                 sc.Parent = HighlightInstance;
             end;
-            game:GetService('TweenService'):Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.035 }):Play();
+            game:GetService('TweenService'):Create(sc, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.09 }):Play();
         end);
         local Reg = Library.RegistryMap[Instance];
 
@@ -254,7 +255,7 @@ function Library:OnHighlight(HighlightInstance, Instance, Properties, Properties
         pcall(function()
             local sc = HighlightInstance:FindFirstChild('HaloHoverScale');
             if sc then
-                game:GetService('TweenService'):Create(sc, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play();
+                game:GetService('TweenService'):Create(sc, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play();
             end;
         end);
         local Reg = Library.RegistryMap[Instance];
@@ -856,8 +857,8 @@ do
             pcall(function()
                 local sc = PickerFrameOuter:FindFirstChild('HaloPickerScale');
                 if not sc then sc = Instance.new('UIScale'); sc.Name = 'HaloPickerScale'; sc.Parent = PickerFrameOuter; end;
-                sc.Scale = 0.9;
-                game:GetService('TweenService'):Create(sc, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play();
+                sc.Scale = 0.75;
+                game:GetService('TweenService'):Create(sc, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play();
             end);
         end;
 
@@ -1880,8 +1881,8 @@ do
                         sc.Name = 'HaloToggleScale';
                         sc.Parent = ToggleOuter;
                     end;
-                    sc.Scale = 0.82;
-                    ts:Create(sc, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play();
+                    sc.Scale = 0.60;
+                    ts:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play();
                 end);
             end;
             Toggle._haloAnimReady = true;
@@ -2066,7 +2067,7 @@ do
             local X = math.ceil(Library:MapValue(Slider.Value, Slider.Min, Slider.Max, 0, Slider.MaxSize));
             if Slider._haloAnimReady then
                 pcall(function()
-                    game:GetService('TweenService'):Create(Fill, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.new(0, X, 1, 0) }):Play();
+                    game:GetService('TweenService'):Create(Fill, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.new(0, X, 1, 0) }):Play();
                 end);
             else
                 Fill.Size = UDim2.new(0, X, 1, 0);
@@ -2474,8 +2475,8 @@ do
                 ts:Create(DropdownArrow, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Rotation = 180 }):Play();
                 local sc = ListOuter:FindFirstChild('HaloListScale');
                 if not sc then sc = Instance.new('UIScale'); sc.Name = 'HaloListScale'; sc.Parent = ListOuter; end;
-                sc.Scale = 0.92;
-                ts:Create(sc, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play();
+                sc.Scale = 0.75;
+                ts:Create(sc, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play();
             end);
         end;
 
@@ -3161,11 +3162,11 @@ function Library:CreateWindow(...)
                 if not sc then
                     sc = Instance.new('UIScale');
                     sc.Name = 'HaloTabScale';
-                    sc.Scale = 0.97;
+                    sc.Scale = 0.85;
                     sc.Parent = TabFrame;
                 end;
-                sc.Scale = 0.97;
-                ts:Create(sc, TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Scale = 1 }):Play();
+                sc.Scale = 0.85;
+                ts:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play();
             end);
         end;
 
@@ -3510,11 +3511,14 @@ function Library:CreateWindow(...)
             if not sc then
                 sc = Instance.new('UIScale');
                 sc.Name = 'HaloWinScale';
-                sc.Scale = 0.94;
+                sc.Scale = 0.70;
                 sc.Parent = Outer;
             end;
-            sc.Scale = willOpen and 0.94 or 1;
-            ts:Create(sc, TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Scale = willOpen and 1 or 0.94 }):Play();
+            local haloOrigPos = Outer.Position;
+            sc.Scale = willOpen and 0.70 or 1;
+            if willOpen then Outer.Position = haloOrigPos + UDim2.fromOffset(0, 26); end;
+            ts:Create(sc, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = willOpen and 1 or 0.70 }):Play();
+            ts:Create(Outer, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = haloOrigPos }):Play();
             if willOpen then
                 Outer.Visible = true;
                 ModalElement.Modal = true;
@@ -3523,8 +3527,8 @@ function Library:CreateWindow(...)
                     if btn then
                         local bs = btn:FindFirstChild('HaloBtnScale');
                         if not bs then bs = Instance.new('UIScale'); bs.Name = 'HaloBtnScale'; bs.Parent = btn; end;
-                        bs.Scale = 0.8;
-                        ts:Create(bs, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, math.min(i * 0.025, 0.3)), { Scale = 1 }):Play();
+                        bs.Scale = 0.70;
+                        ts:Create(bs, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, math.min(i * 0.04, 0.4)), { Scale = 1 }):Play();
                     end;
                 end;
             else

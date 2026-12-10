@@ -3376,7 +3376,7 @@ function ESP:Rebuild()
                                 table.insert(self._partsList, d)
                         end
                         if self.Config.Chams and d.Transparency < 1 then
-                                d.Material, d.Transparency = Enum.Material.Neon, 0.3
+                                -- HALO FORK: keep the player's real material/look.
                                 table.insert(self.ChamParts, d)
                         end
                 elseif self.Config.Chams and (d:IsA("Decal") or d:IsA("Texture") or d:IsA("SurfaceAppearance")) then
@@ -3787,20 +3787,12 @@ end
 -- anything more opaque here hides the player under the preview tint. The
 -- user's rimTrans (slider, 0-1) shifts the wash inside that band.
 local function ApplyTint(orig, mode, color, rimTrans, fillTrans)
-        local rim = 0.65 - (rimTrans or 0) * 0.2
+        -- HALO FORK: the preview rig is the real player - never repaint it.
+        -- Highlights are drawn by the main script's box/nametag/skeleton
+        -- overlay; repainting the body here produced the white hologram.
         for part, o in pairs(orig) do
-                if o.Transparency < 1 and part.Parent then
-                        if mode == "full" then
-                                part.Material = Enum.Material.Neon
-                                part.Color = color
-                                part.Transparency = fillTrans < 1 and fillTrans or rim
-                        elseif mode == "health" then
-                                part.Material = Enum.Material.Neon
-                                part.Color = color
-                                part.Transparency = rim
-                        else
-                                part.Color, part.Material, part.Transparency = o.Color, o.Material, o.Transparency
-                        end
+                if part.Parent then
+                        part.Color, part.Material, part.Transparency = o.Color, o.Material, o.Transparency
                 end
         end
 end

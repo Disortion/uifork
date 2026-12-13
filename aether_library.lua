@@ -3354,13 +3354,25 @@ function ESP:Rebuild()
                         table.insert(self.Pairs, { r, c })
                         Paired[c] = true
                 end
-                local ck = c:GetChildren()
-                for i, rc in ipairs(r:GetChildren()) do
-                        local cc = ck[i]
-                        if cc and cc.Name == rc.Name and cc.ClassName == rc.ClassName then Pair(rc, cc) end
+                for _, rc in ipairs(r:GetChildren()) do
+                        local cc = nil
+                        for _, cand in ipairs(c:GetChildren()) do
+                                if cand.Name == rc.Name and cand.ClassName == rc.ClassName then cc = cand break end
+                        end
+                        if cc then Pair(rc, cc) end
                 end
         end
         Pair(char, clone)
+        -- HALO FORK: explicitly keep hats/faces/gear. The game adds accessory
+        -- descendants at varying indices, so index pairing could orphan their
+        -- Handles and the cleanup below destroyed them (body without hat).
+        for _, d in ipairs(clone:GetDescendants()) do
+                if d:IsA("Accessory") then
+                        for _, h in ipairs(d:GetDescendants()) do
+                                if h:IsA("BasePart") then Paired[h] = true end
+                        end
+                end
+        end
         for _, d in ipairs(clone:GetDescendants()) do
                 if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("Highlight") or d:IsA("BillboardGui") or d:IsA("SurfaceGui") or d:IsA("ForceField")
                                 or d:IsA("ParticleEmitter") or d:IsA("Fire") or d:IsA("Smoke") or d:IsA("Sparkles") or d:IsA("Beam") or d:IsA("Trail") then
@@ -3379,7 +3391,8 @@ function ESP:Rebuild()
                                 -- HALO FORK: keep the player's real material/look.
                                 table.insert(self.ChamParts, d)
                         end
-                elseif self.Config.Chams and (d:IsA("Decal") or d:IsA("Texture") or d:IsA("SurfaceAppearance")) then
+                elseif self.Config.Chams and (d:IsA("Decal") or d:IsA("Texture") or d:IsA("SurfaceAppearance"))
+                        and not d:FindFirstAncestorOfClass("Accessory") then
                         d:Destroy()
                 end
         end

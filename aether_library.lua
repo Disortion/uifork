@@ -25293,4 +25293,10 @@ end
 end
 -- ===================== end patch 7.9 =====================
 
+
+-- Public alias (Halo uses this).
+function Lib:MakePanel(...)
+	return self:_MakePanel(...)
+end
+
 return Lib
